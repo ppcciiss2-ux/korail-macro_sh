@@ -9,6 +9,8 @@ import java.util.Base64
 /** Adapted from devgyurak/pykorail a9ceed7, auth/dynapath.py.
  * Copyright (c) 2026 devgyurak and pykorail contributors.
  * Subject to licenses/pykorail.txt, including its Commercial Gain Restriction.
+ * Request-specific LOGIN/DATA v2 envelope format referenced from
+ * sontheo/KORAIL-py-SDK ce4a485 (Apache-2.0, see licenses/Apache-2.0.txt).
  * Software declaration only; does not implement hardware attestation.
  */
 internal data class DeviceFacts(val release: String, val model: String, val manufacturer: String,
