@@ -24,13 +24,32 @@ internal object DeclarationToken {
     private fun be(n: Int) = ByteBuffer.allocate(4).putInt(n).array()
     private fun b64(value: String) = Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(Charsets.UTF_8))
 
-    fun generate(facts: DeviceFacts, timestamp: Long = System.currentTimeMillis(), nonce: Int = random.nextInt()): String {
+    enum class Envelope { DEFAULT, LOGIN, DATA }
+
+    fun generate(
+        facts: DeviceFacts,
+        timestamp: Long = System.currentTimeMillis(),
+        nonce: Int = random.nextInt(),
+        envelope: Envelope = Envelope.DEFAULT
+    ): String {
         require(facts.id.matches(Regex("[0-9a-fA-F]{16}")))
-        val plain = ("!v=2&es=288904575606514493&ts=$timestamp&st=Android&sv=2.0.1&ai=korailplus" +
-            "&os=${b64(facts.release)}&dm=${b64(facts.model)}&iid=${b64(facts.id)}" +
-            "&mf=${b64(facts.manufacturer)}&bd=${b64(facts.board)}&sl=${facts.sdk}&sb=${if (facts.strongBox) 1 else 0}" +
-            "&kl=990094375841594426&ec=978212327729758430").toByteArray(Charsets.US_ASCII)
+        val plain = payload(facts, timestamp, envelope).toByteArray(Charsets.US_ASCII)
         return encode(plain, nonce)
+    }
+
+    internal fun payload(facts: DeviceFacts, timestamp: Long, envelope: Envelope = Envelope.DEFAULT): String {
+        val es = if (envelope == Envelope.DEFAULT) "288904575606514493" else "893617653734745139"
+        val base = "!v=2&es=$es&ts=$timestamp&st=Android&sv=2.0.1&ai=korailplus" +
+            "&os=${b64(facts.release)}&dm=${b64(facts.model)}&iid=${b64(facts.id)}"
+        return when (envelope) {
+            Envelope.DATA -> base
+            Envelope.LOGIN -> base +
+                "&mf=${b64(facts.manufacturer)}&bd=${b64(facts.board)}&sl=${facts.sdk}&sb=${if (facts.strongBox) 1 else 0}" +
+                "&kl=990094375841594426"
+            Envelope.DEFAULT -> base +
+                "&mf=${b64(facts.manufacturer)}&bd=${b64(facts.board)}&sl=${facts.sdk}&sb=${if (facts.strongBox) 1 else 0}" +
+                "&kl=990094375841594426&ec=978212327729758430"
+        }
     }
 
     internal fun encode(plain: ByteArray, nonce: Int): String {

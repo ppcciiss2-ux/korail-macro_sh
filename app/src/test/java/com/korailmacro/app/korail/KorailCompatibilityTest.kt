@@ -82,4 +82,27 @@ class KorailCompatibilityTest {
         val api = client { """{"strResult":"FAIL","h_msg_txt":"매진"}""" }
         assertFalse(assertThrows(KorailException::class.java) { api.reserve(train, 1, "1") }.stopPolling)
     }
+
+    @Test fun searchAndReserveUseShorterDataEnvelopeThanLogin() {
+        val tokens = mutableMapOf<String, String>()
+        val api = client { request ->
+            val path = request.url.encodedPath
+            request.header("x-dynapath-m-token")?.let { tokens[path] = it }
+            when {
+                path.endsWith("code.do") -> """{"app.login.cphd":{"pwdAESCphd":"N"}}"""
+                path.endsWith("login.Login") -> """{"strResult":"SUCC","h_msg_cd":"S200"}"""
+                path.endsWith("ScheduleView") -> """{"strResult":"SUCC","trn_infos":{"trn_info":{"h_trn_no":"001","h_gen_rsv_cd":"11","h_spe_rsv_cd":"13"}}}"""
+                else -> """{"strResult":"SUCC","h_pnr_no":"TEST-PNR"}"""
+            }
+        }
+        api.login("2", "test-member", "test-password")
+        api.searchTrain("서울", "부산", "20261027", "090000", 1)
+        api.reserve(train, 1, "1")
+
+        val loginToken = tokens.entries.single { it.key.endsWith("login.Login") }.value
+        val searchToken = tokens.entries.single { it.key.endsWith("ScheduleView") }.value
+        val reserveToken = tokens.entries.single { it.key.endsWith("TicketReservation") }.value
+        assertTrue(searchToken.length < loginToken.length)
+        assertTrue(reserveToken.length < loginToken.length)
+    }
 }
