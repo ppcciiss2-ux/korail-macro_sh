@@ -59,3 +59,11 @@ cd KorailMacro
 두 빌드 모두 `signing/korail-macro.jks`(개인용 고정 서명 키, 저장소에 포함)로 서명되므로
 어느 PC에서 빌드해도 기존 설치본 위에 덮어쓰기 업데이트가 됩니다. 배포는 [docs/RELEASE.md](docs/RELEASE.md)의
 게시 절차를 따릅니다. APK는 Git에 넣지 않습니다.
+
+## 참고 및 출처
+
+코레일 모바일 통신 호환성 구현에 아래 오픈소스 프로젝트를 참고했습니다. 관련 라이선스 전문은 [licenses/](licenses/)에 포함되어 있습니다.
+
+- `yakisoba0728/korail-mobile-api` — 기본 모바일 API 요청·응답 구조 참고
+- `devgyurak/pykorail` — v2 선언 토큰 코덱 참고 ([licenses/pykorail.txt](licenses/pykorail.txt))
+- [sontheo/KORAIL-py-SDK](https://github.com/sontheo/KORAIL-py-SDK) (Apache-2.0) — 2.0.4 로그인·데이터 요청별 선언 토큰 봉투 형식 참고 ([licenses/Apache-2.0.txt](licenses/Apache-2.0.txt))
