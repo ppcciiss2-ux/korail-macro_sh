@@ -178,7 +178,7 @@ class KorailApi internal constructor(private val transport: okhttp3.Call.Factory
     // JVM smoke tests use a stable, explicitly synthetic profile. Android callers use forDevice().
     private val facts = deviceFacts ?: DeviceFacts("15", "SM-S911N", "samsung", "kalama", 35, true,
         java.util.UUID.randomUUID().toString().replace("-", "").take(16))
-    private fun token() = DeclarationToken.generate(facts)
+    private fun token(envelope: DeclarationToken.Envelope) = DeclarationToken.generate(facts, envelope = envelope)
 
     // Shared fields match the last published reservation-capable client.
     private fun commonForm() = FormBody.Builder()
@@ -283,7 +283,7 @@ class KorailApi internal constructor(private val transport: okhttp3.Call.Factory
             .add("checkValidPw", "Y")
         if (cryptoInfo.idx.isNotBlank()) formBuilder.add("idx", cryptoInfo.idx)
 
-        val dynapathToken = token()
+        val dynapathToken = token(DeclarationToken.Envelope.LOGIN)
         val req = baseRequest(URL_LOGIN)
             .post(formBuilder.build())
             .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
@@ -380,7 +380,7 @@ class KorailApi internal constructor(private val transport: okhttp3.Call.Factory
             .add("qryStTrnNo2", "")
             .add("pgPrCnt", "10")
 
-        val dynapathToken = token()
+        val dynapathToken = token(DeclarationToken.Envelope.DATA)
         val req = baseRequest(URL_SEARCH)
             .post(formBuilder.build())
             .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
@@ -472,7 +472,7 @@ class KorailApi internal constructor(private val transport: okhttp3.Call.Factory
             .add("txtArvStnRunOrdr1", train.arrRunOrder)
             .add("txtChgFlg1", "N")
 
-        val dynapathToken = token()
+        val dynapathToken = token(DeclarationToken.Envelope.DATA)
         val req = baseRequest(URL_RESERVE)
             .post(formBuilder.build())
             .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")

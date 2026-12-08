@@ -27,4 +27,25 @@ class DeclarationTokenTest {
             DeclarationToken.generate(DeviceFacts("16", "Pixel", "Google", "board", 36, false, "bad"))
         }
     }
+
+    @Test fun loginAndDataEnvelopesUseDistinctFormats() {
+        val facts = DeviceFacts("16", "Pixel 9", "Google", "tokay", 36, true, "1234567890abcdef")
+        val loginPayload = DeclarationToken.payload(facts, 1700000000000L, DeclarationToken.Envelope.LOGIN)
+        val dataPayload = DeclarationToken.payload(facts, 1700000000000L, DeclarationToken.Envelope.DATA)
+
+        assertTrue(loginPayload.startsWith("!v=2&es=893617653734745139&ts=1700000000000&st=Android&sv=2.0.1&ai=korailplus"))
+        assertTrue(loginPayload.contains("&mf="))
+        assertTrue(loginPayload.contains("&kl=990094375841594426"))
+        assertFalse(loginPayload.contains("&ec="))
+
+        assertTrue(dataPayload.startsWith("!v=2&es=893617653734745139&ts=1700000000000&st=Android&sv=2.0.1&ai=korailplus"))
+        assertTrue(dataPayload.contains("&iid="))
+        assertFalse(dataPayload.contains("&mf="))
+        assertFalse(dataPayload.contains("&kl="))
+        assertFalse(dataPayload.contains("&ec="))
+
+        val loginToken = DeclarationToken.generate(facts, 1700000000000L, 1, DeclarationToken.Envelope.LOGIN)
+        val dataToken = DeclarationToken.generate(facts, 1700000000000L, 1, DeclarationToken.Envelope.DATA)
+        assertTrue(dataToken.length < loginToken.length)
+    }
 }
