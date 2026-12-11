@@ -140,6 +140,9 @@ class KorailApi internal constructor(private val transport: okhttp3.Call.Factory
 
         // Wording of temporary server-side failures that a later poll can still get past.
         private val TRANSIENT_SEARCH_WORDS = listOf("시스템", "일시적", "잠시 후", "지연", "혼잡", "장애", "점검", "처리 중", "오류가 발생")
+        // Sold out is what polling waits through (korail2 SoldOutError codes), never a reason to stop.
+        private val SOLD_OUT_CODES = setOf("ERR211161", "IRT010110")
+        private val SOLD_OUT_WORDS = listOf("매진", "잔여석")
 
         private val LOGIN_SUCCESS_CODES = setOf("IRZ000001", "S200")
 
@@ -343,16 +346,18 @@ class KorailApi internal constructor(private val transport: okhttp3.Call.Factory
     /**
      * HTTP 2xx + strResult=FAIL on ScheduleView. Repeating the same query cannot fix a business
      * rejection (no direct/running train, no results, outside the booking window), so those stop
-     * polling; an expired session, a transient system failure or a reply with no reason at all
-     * stays retryable.
+     * polling; an expired session, a transient system failure, a sold-out reply or a reply without
+     * any reason text (only an unconfirmed code, or nothing) stays retryable.
      */
     internal fun searchFailure(code: String, text: String): KorailException {
         val reason = text.trim().ifBlank { "조회 실패" }
         val message = if (code.isBlank()) reason else "$reason ($code)"
-        val retryable = KorailSession.isExpired(text, code) || (code.isBlank() && text.isBlank()) ||
-            TRANSIENT_SEARCH_WORDS.any { it in text }
+        val soldOut = code in SOLD_OUT_CODES || SOLD_OUT_WORDS.any { it in text }
+        val retryable = KorailSession.isExpired(text, code) || text.isBlank() || soldOut || isTransientSearchFailure(text)
         return KorailException(message, stopPolling = !retryable, code = code.ifBlank { null })
     }
+
+    private fun isTransientSearchFailure(text: String) = TRANSIENT_SEARCH_WORDS.any { it in text }
 
     /** "192000" -> "192100"; null once past 23:59 (end of the searchable day). */
     private fun oneMinuteAfter(depTime: String): String? {
@@ -408,8 +413,11 @@ class KorailApi internal constructor(private val transport: okhttp3.Call.Factory
             .build()
         val json = executeJson(req)
         if (json.optString("strResult") == "FAIL") {
-            val failure = searchFailure(json.optString("h_msg_cd"), json.optString("h_msg_txt"))
-            if (!firstPage && !KorailSession.isExpired(failure)) return emptyList()
+            val text = json.optString("h_msg_txt")
+            val failure = searchFailure(json.optString("h_msg_cd"), text)
+            // A later page that ran out of results keeps the earlier pages; an expired session or a
+            // temporary outage there is still reported so the caller retries instead of seeing a short list.
+            if (!firstPage && !KorailSession.isExpired(failure) && !isTransientSearchFailure(text)) return emptyList()
             throw failure
         }
         if (json.optString("strResult") != "SUCC") {

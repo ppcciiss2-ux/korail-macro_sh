@@ -69,6 +69,31 @@ class KorailSearchFailureTest {
         assertEquals("조회 실패", blank.message)
     }
 
+    @Test fun soldOutFailureKeepsPolling() {
+        for ((code, text) in listOf("ERR211161" to "매진되었습니다.", "IRT010110" to "", "" to "잔여석이 없습니다.")) {
+            val error = firstPageError(code, text)
+            assertFalse("$code/$text", error.stopPolling)
+            assertFalse(KorailSession.isExpired(error))
+        }
+    }
+
+    @Test fun unconfirmedCodeWithoutReasonTextKeepsPolling() {
+        val error = firstPageError("XYZ999999", "")
+        assertFalse(error.stopPolling)
+        assertEquals("조회 실패 (XYZ999999)", error.message)
+    }
+
+    @Test fun transientFailureOnLaterPageIsReportedNotTreatedAsExhausted() {
+        for (text in listOf("시스템 점검 중입니다.", "일시적인 장애입니다. 잠시 후 다시 시도하세요.")) {
+            requests = 0
+            val error = assertThrows(KorailException::class.java) {
+                search(client(pages = listOf(fullPage(9), fail("", text))))
+            }
+            assertFalse(text, error.stopPolling)
+            assertEquals(2, requests)
+        }
+    }
+
     @Test fun blockedServerAccessKeepsItsOwnStopClassification() {
         requests = 0
         val http403 = assertThrows(KorailException::class.java) { search(client(403, listOf("""{"strResult":"FAIL"}"""))) }

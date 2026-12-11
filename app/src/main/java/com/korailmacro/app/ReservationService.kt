@@ -114,6 +114,9 @@ class ReservationService : Service() {
                             // No direct/running train, outside the booking window or a blocked client:
                             // the same query can never succeed, so stop now and say why.
                             if (!e.stopPolling) throw e
+                            // A stop pressed while this request was in flight wins over the reply.
+                            ensureActive()
+                            if (stopRequested) throw CancellationException("사용자 중지")
                             endTitle = "조회 실패"; endDetail = e.message.orEmpty()
                             ServiceBus.append("조회 실패: ${e.message}")
                             break

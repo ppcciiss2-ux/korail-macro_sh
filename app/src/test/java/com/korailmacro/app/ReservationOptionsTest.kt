@@ -150,7 +150,7 @@ class ReservationOptionsTest {
     }
     // options: KTX only, 18:00–21:00 on 2026-09-08.
     @Test fun emptyServerResultMeansNoService() {
-        assertEquals("운행하는 열차가 없습니다.", options.emptyReason(emptyList()))
+        assertEquals("선택한 날짜·시각 이후 운행하는 열차가 없습니다.", options.emptyReason(emptyList()))
     }
     @Test fun trainsOnlyOutsideTheWindowBlameTheTimeWindow() {
         assertEquals("선택한 시간대에 운행하는 열차가 없습니다.",

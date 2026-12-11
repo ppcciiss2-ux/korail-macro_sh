@@ -92,7 +92,7 @@ data class ReservationOptions(
      * [checkSelection] a "selected trains only" run that lost all its trains also gets a reason.
      */
     fun emptyReason(rawTrains: List<Train>, checkSelection: Boolean = false): String? {
-        if (rawTrains.isEmpty()) return "운행하는 열차가 없습니다."
+        if (rawTrains.isEmpty()) return "선택한 날짜·시각 이후 운행하는 열차가 없습니다."
         if (rawTrains.any(::includes)) {
             return if (checkSelection && rawTrains.none(::targets)) "선택한 열차가 조회 결과에 없습니다. 좌석 현황에서 열차를 다시 선택하세요." else null
         }
