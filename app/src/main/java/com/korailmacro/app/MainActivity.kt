@@ -38,6 +38,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.button.MaterialButton
 import com.korailmacro.app.korail.KorailApi
 import com.korailmacro.app.korail.ConnectionDiagnostics
+import com.korailmacro.app.korail.KorailSession
 import com.korailmacro.app.korail.Stations
 import com.korailmacro.app.korail.Train
 import com.korailmacro.app.korail.TrainType
@@ -71,6 +72,8 @@ class MainActivity : AppCompatActivity() {
     private var queryTime = ""
     private var queriedOptions: ReservationOptions? = null
     private var trains = emptyList<Train>()
+    // Why a successful query shows no trains (no service vs. type/time filter), null otherwise.
+    private var queryEmptyReason: String? = null
     private var stateTitle: TextView? = null
     private var stateDetail: TextView? = null
     private var logView: TextView? = null
@@ -320,7 +323,7 @@ class MainActivity : AppCompatActivity() {
         val dropped = if (keepSelection) 0 else options.trainKeys.size - next.trainKeys.size
         options = next
         prefs.draft = options
-        if (!keepSelection) { queriedOptions = null; trains = emptyList(); queryTime = ""; queryError = "" }
+        if (!keepSelection) { queriedOptions = null; trains = emptyList(); queryEmptyReason = null; queryTime = ""; queryError = "" }
         startError = ""
         renderPage()
         if (dropped > 0) toast("조건이 바뀌어 선택한 열차 ${dropped}개가 해제됐습니다. 좌석 현황에서 다시 선택하세요.")
@@ -580,25 +583,29 @@ class MainActivity : AppCompatActivity() {
         val error = config.error(checkSelection = false, checkPast = !running) ?: if (prefs.loginId.isBlank() || prefs.password.isBlank()) "설정에서 로그인 정보를 입력하세요." else null
         if (error != null) { queryError = error; if (currentPage == "seats") renderPage(); return }
         val account = Triple(prefs.loginType, prefs.loginId, prefs.password)
-        queryBusy = true; queryError = ""; queriedOptions = config; trains = emptyList(); queryTime = ""
+        queryBusy = true; queryError = ""; queriedOptions = config; trains = emptyList(); queryEmptyReason = null; queryTime = ""
         if (currentPage == "seats") renderPage()
         lifecycleScope.launch {
             try {
-                val result = withContext(Dispatchers.IO) {
-                    fun search(api: KorailApi) = api.searchTrain(config.departure, config.arrival, config.date, config.start, config.adults, config.end).filter(config::includes)
+                val raw = withContext(Dispatchers.IO) {
+                    fun search(api: KorailApi) = api.searchTrain(config.departure, config.arrival, config.date, config.start, config.adults, config.end)
                     // Reuse the logged-in session: logging in again for every refresh made each query slow.
-                    // Any failure on the reused session (it may have expired) falls back to a fresh login.
-                    val reused = queryApi.takeIf { queryAccount == account }?.let { api -> try { search(api) } catch (e: Exception) { null } }
-                    reused ?: KorailApi.forDevice(this@MainActivity).let { api ->
-                        api.login(account.first, account.second, account.third)
-                        queryApi = api; queryAccount = account
-                        search(api)
+                    // Only a confirmed expired session logs in again; any other failure is this query's answer.
+                    val reused = queryApi.takeIf { queryAccount == account }
+                    KorailSession.withReusedSession(reused?.let { api -> { search(api) } }) {
+                        KorailApi.forDevice(this@MainActivity).let { api ->
+                            api.login(account.first, account.second, account.third)
+                            queryApi = api; queryAccount = account
+                            search(api)
+                        }
                     }
                 }
                 // Ignore a response if the user edited the form while this independent request was running.
                 if (queriedOptions == config) {
-                    trains = result; queryTime = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
-                    prefs.pushRecentRoute(config.departure, config.arrival)
+                    trains = raw.filter(config::includes); queryEmptyReason = config.emptyReason(raw)
+                    queryTime = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
+                    // A route with no service at all is not worth offering again as a recent route.
+                    if (raw.isNotEmpty()) prefs.pushRecentRoute(config.departure, config.arrival)
                 }
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) { if (queriedOptions == config) queryError = "조회 실패: ${e.message}" }
@@ -617,7 +624,7 @@ class MainActivity : AppCompatActivity() {
         if (queryError.isNotBlank() && queryError != startError) content.add(text(queryError).apply { setTextColor(color(R.color.colorError)) })
         val shown = if (onlyAvailable) trains.filter { it.hasGeneralSeat || it.hasSpecialSeat } else trains
         if (queryTime.isNotBlank()) content.add(caption("마지막 조회 $queryTime · ${trains.size}개 열차" + if (onlyAvailable) " 중 예약 가능 ${shown.size}개" else ""))
-        if (!queryBusy && queryError.isBlank() && shown.isEmpty()) content.add(text(if (trains.isEmpty()) "조건에 맞는 열차가 없습니다." else "지금 예약 가능한 열차가 없습니다."))
+        if (!queryBusy && queryError.isBlank() && shown.isEmpty()) content.add(text(if (trains.isEmpty()) queryEmptyReason ?: "조건에 맞는 열차가 없습니다." else "지금 예약 가능한 열차가 없습니다."))
         // Tapping a train is the selection; nothing selected means every matching train.
         when {
             running -> content.add(caption((if (active.onlySelected) "선택한 열차 ${active.trainKeys.size}개만 예약 중" else "조건에 맞는 전체 열차 예약 중") +

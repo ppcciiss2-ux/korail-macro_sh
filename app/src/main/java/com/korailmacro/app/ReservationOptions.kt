@@ -78,10 +78,33 @@ data class ReservationOptions(
 
     fun summary(): String = "$departure → $arrival\n${displayDate(date)} · ${displayTime(start)}–${if (end.isBlank()) "이후 전체" else displayTime(end)}\n성인 ${adults}명 · ${seatLabel(seat)} · ${types.joinToString { it.label }}"
 
-    fun includes(train: Train): Boolean = types.any { it.matches(train.trainTypeName) } &&
+    private fun typeMatches(train: Train): Boolean = types.any { it.matches(train.trainTypeName) }
+    private fun inWindow(train: Train): Boolean =
         train.depDate == date && train.depTime >= start && (end.isBlank() || train.depTime <= end)
 
+    fun includes(train: Train): Boolean = typeMatches(train) && inWindow(train)
+
     fun targets(train: Train): Boolean = includes(train) && (!onlySelected || key(train) in trainKeys)
+
+    /**
+     * Why the server's unfiltered [rawTrains] leave nothing for these conditions, phrased as the
+     * condition to change rather than as counts; null when at least one train fits. With
+     * [checkSelection] a "selected trains only" run that lost all its trains also gets a reason.
+     */
+    fun emptyReason(rawTrains: List<Train>, checkSelection: Boolean = false): String? {
+        if (rawTrains.isEmpty()) return "선택한 날짜·시각 이후 운행하는 열차가 없습니다."
+        if (rawTrains.any(::includes)) {
+            return if (checkSelection && rawTrains.none(::targets)) "선택한 열차가 조회 결과에 없습니다. 좌석 현황에서 열차를 다시 선택하세요." else null
+        }
+        val label = types.joinToString(", ") { it.label }
+        val anyInWindow = rawTrains.any(::inWindow)
+        val anyOfType = rawTrains.any(::typeMatches)
+        return when {
+            !anyInWindow && anyOfType -> "선택한 시간대에 운행하는 열차가 없습니다."
+            anyInWindow && !anyOfType -> "선택한 열차 종류($label)에 해당하는 열차가 없습니다."
+            else -> "선택한 열차 종류($label)·시간대에 운행하는 열차가 없습니다."
+        }
+    }
 
     /** True when [other] lists the same trains, so a selection made on that list is still valid. */
     fun sameTrainList(other: ReservationOptions): Boolean = departure == other.departure && arrival == other.arrival &&

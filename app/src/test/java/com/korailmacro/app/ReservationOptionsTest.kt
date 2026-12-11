@@ -148,6 +148,40 @@ class ReservationOptionsTest {
         assertEquals(value, ReservationOptions.fromJson(value.json()))
         assertNull(ReservationOptions.fromJson("bad input"))
     }
+    // options: KTX only, 18:00–21:00 on 2026-09-08.
+    @Test fun emptyServerResultMeansNoService() {
+        assertEquals("선택한 날짜·시각 이후 운행하는 열차가 없습니다.", options.emptyReason(emptyList()))
+    }
+    @Test fun trainsOnlyOutsideTheWindowBlameTheTimeWindow() {
+        assertEquals("선택한 시간대에 운행하는 열차가 없습니다.",
+            options.emptyReason(listOf(train("170000"), train("213000", name = "무궁화호"))))
+    }
+    @Test fun otherTypesInsideTheWindowBlameTheTrainType() {
+        assertEquals("선택한 열차 종류(KTX)에 해당하는 열차가 없습니다.",
+            options.emptyReason(listOf(train("183000", name = "무궁화호"), train("200000", name = "ITX-새마을"))))
+    }
+    @Test fun typeAndWindowEachMatchSomewhereButNeverTogether() {
+        // KTX only before the window, 무궁화호 inside it.
+        assertEquals("선택한 열차 종류(KTX)·시간대에 운행하는 열차가 없습니다.",
+            options.emptyReason(listOf(train("170000"), train("190000", name = "무궁화호"))))
+        assertEquals("선택한 열차 종류(KTX, 무궁화호)·시간대에 운행하는 열차가 없습니다.",
+            options.copy(types = setOf(TrainType.KTX, TrainType.MUGUNGHWA))
+                .emptyReason(listOf(train("170000"), train("190000", name = "ITX-청춘"))))
+    }
+    @Test fun anyMatchingTrainHasNoEmptyReasonEvenWhenSoldOut() {
+        val soldOut = Train("100", "KTX", "100", "153", "서울", "0001", "20260908", "210000", "부산", "0020", "233000",
+            "20260908", "1", "2", "1", "2", "13", "13", "매진")
+        assertNull(options.emptyReason(listOf(train("170000"), soldOut)))
+        // Boundary departures (start and end minute) are inside the window.
+        assertNull(options.emptyReason(listOf(train("180000"))))
+    }
+    @Test fun lostSelectionIsAReasonOnlyWhenChecked() {
+        val selected = options.copy(onlySelected = true, trainKeys = setOf(ReservationOptions.key(train(no = "999"))))
+        assertNull(selected.emptyReason(listOf(train())))
+        assertEquals("선택한 열차가 조회 결과에 없습니다. 좌석 현황에서 열차를 다시 선택하세요.",
+            selected.emptyReason(listOf(train()), checkSelection = true))
+        assertNull(selected.emptyReason(listOf(train(no = "999")), checkSelection = true))
+    }
     @Test fun intervalsIncludeRequestedOneAndThreeSeconds() {
         assertEquals(listOf(1, 3, 5, 10, 15, 30, 60), ReservationOptions.INTERVALS)
     }
