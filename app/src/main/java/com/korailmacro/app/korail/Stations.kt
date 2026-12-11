@@ -19,7 +19,9 @@ data class Station(val code: String, val name: String)
  *
  * That upstream list predates the 2017 강릉선(경강선) KTX opening, which is why
  * 서원주·만종·횡성·둔내·평창·진부 were missing — they are added back in
- * [GANGNEUNG_LINE_ADDITIONS] below. See [NAMES] for the merged, 가나다-sorted list.
+ * [GANGNEUNG_LINE_ADDITIONS] below. Stations shared with SRT since the 2026-09 high-speed
+ * rail integration are in [INTEGRATED_HIGH_SPEED_ADDITIONS]. See [NAMES] for the merged,
+ * 가나다-sorted list.
  */
 object Stations {
     val ALL: List<Station> = listOf(
@@ -373,8 +375,21 @@ object Stations {
         Station("0527", "진부")
     )
 
-    /** Merged station list — the ported upstream set plus [GANGNEUNG_LINE_ADDITIONS]. */
-    val STATIONS: List<Station> = ALL + GANGNEUNG_LINE_ADDITIONS
+    /**
+     * Stations searchable in KORAIL since the 2026-09 KTX·SRT integration (수서발 노선), plus
+     * shared high-speed stations missing from the upstream snapshot. Names and codes match
+     * the station fields ScheduleView returns for these stations.
+     */
+    private val INTEGRATED_HIGH_SPEED_ADDITIONS: List<Station> = listOf(
+        Station("0551", "수서"),
+        Station("0552", "동탄"),
+        Station("0553", "평택지제"),
+        Station("0514", "공주"),
+        Station("0506", "서대구")
+    )
+
+    /** Merged station list — the ported upstream set plus the later additions above. */
+    val STATIONS: List<Station> = ALL + GANGNEUNG_LINE_ADDITIONS + INTEGRATED_HIGH_SPEED_ADDITIONS
 
     private val KOREAN_COLLATOR: Collator = Collator.getInstance(Locale.KOREAN)
 

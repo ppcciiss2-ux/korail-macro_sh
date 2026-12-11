@@ -492,7 +492,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
-    private val majorStations = listOf("서울", "용산", "광명", "수원", "천안아산", "오송", "대전", "동대구", "신경주", "울산", "부산",
+    private val majorStations = listOf("서울", "수서", "용산", "광명", "수원", "천안아산", "오송", "대전", "동대구", "신경주", "울산", "부산",
         "익산", "광주송정", "목포", "전주", "순천", "강릉", "포항", "마산", "청량리")
     private fun stationPicker(departure: Boolean) {
         val other = if (departure) options.arrival else options.departure
