@@ -11,6 +11,7 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.korailmacro.app.korail.KorailApi
 import com.korailmacro.app.korail.KorailException
+import com.korailmacro.app.korail.KorailSession
 import com.korailmacro.app.notify.TelegramNotifier
 import kotlinx.coroutines.*
 import org.json.JSONObject
@@ -62,6 +63,7 @@ class ReservationService : Service() {
         val deadline = options.deadline()
         val startedAt = System.currentTimeMillis()
         var polls = 0
+        var routeChecked = false
         fun progress() = "${polls}회 조회 · ${elapsed(System.currentTimeMillis() - startedAt)} 경과"
         stopRequested = false
         ServiceBus.setRunning(true)
@@ -106,10 +108,31 @@ class ReservationService : Service() {
                     try {
                         ServiceBus.update("빈 좌석 조회 중", "${progress()} · ${seconds}초 간격${deadline?.let { " · 종료 ${it.toLocalTime().withSecond(0)}" }.orEmpty()}")
                         polls++
-                        val trains = api.searchTrain(options.departure, options.arrival, options.date, options.start, options.adults, options.end)
+                        val trains = try {
+                            api.searchTrain(options.departure, options.arrival, options.date, options.start, options.adults, options.end)
+                        } catch (e: KorailException) {
+                            // No direct/running train, outside the booking window or a blocked client:
+                            // the same query can never succeed, so stop now and say why.
+                            if (!e.stopPolling) throw e
+                            endTitle = "조회 실패"; endDetail = e.message.orEmpty()
+                            ServiceBus.append("조회 실패: ${e.message}")
+                            break
+                        }
                         ensureActive()
                         if (timeExpired()) { endTitle = "종료 시각 도달"; endDetail = "설정한 자동 예약 종료 시각이 되어 멈췄습니다."; break }
                         val matching = trains.filter(options::targets)
+                        // Checked once, on the first successful search: a route/type/time combination with no
+                        // train at all never gains one by polling. A matching train without seats (sold out)
+                        // is the normal case and keeps polling.
+                        if (!routeChecked) {
+                            routeChecked = true
+                            val reason = options.emptyReason(trains, checkSelection = true)
+                            if (reason != null) {
+                                endTitle = "조회 실패"; endDetail = reason
+                                ServiceBus.append("조회 실패: $reason")
+                                break
+                            }
+                        }
                         val general = options.seat != KorailApi.SEAT_SPECIAL
                         val special = options.seat != KorailApi.SEAT_GENERAL
                         val target = matching.firstOrNull { (general && it.hasGeneralSeat) || (special && it.hasSpecialSeat) }
@@ -127,7 +150,7 @@ class ReservationService : Service() {
                                     if (e is KorailException && e.stopPolling) throw e
                                     ensureActive()
                                     ServiceBus.append("예약 시도 실패: ${e.message}")
-                                    if (isSessionExpired(e.message) && attempt == 1 && !timeExpired()) {
+                                    if (KorailSession.isExpired(e) && attempt == 1 && !timeExpired()) {
                                         if (!reLogin()) break
                                     } else break
                                 }
@@ -171,7 +194,7 @@ class ReservationService : Service() {
                         ensureActive()
                         ServiceBus.append("조회 오류: ${e.message}")
                         ServiceBus.update("조회 오류 · 재시도 대기", e.message.orEmpty())
-                        if (isSessionExpired(e.message) && !timeExpired()) reLogin()
+                        if (KorailSession.isExpired(e) && !timeExpired()) reLogin()
                     }
                     ensureActive()
                     val remaining = deadline?.let { java.time.Duration.between(LocalDateTime.now(), it).toMillis().coerceAtLeast(0) }
@@ -214,7 +237,6 @@ class ReservationService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun isSessionExpired(message: String?) = message != null && ("로그아웃" in message || "다시 로그인" in message)
     private fun notification(text: String, result: Boolean, stopped: Boolean = false): Notification {
         val ended = result || stopped
         val open = PendingIntent.getActivity(this, if (result) 1 else if (stopped) 2 else 0,

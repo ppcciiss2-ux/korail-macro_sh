@@ -23,7 +23,8 @@ import javax.crypto.spec.SecretKeySpec
  * side. Authentication is cookie-based (JSESSIONID), so one instance of this class
  * must be reused for the whole session.
  */
-class KorailException(message: String, val rawResponse: String? = null, val stopPolling: Boolean = false) : Exception(message)
+class KorailException(message: String, val rawResponse: String? = null, val stopPolling: Boolean = false,
+    val code: String? = null) : Exception(message)
 
 data class Train(
     val trainTypeCode: String,      // h_trn_clsf_cd
@@ -136,6 +137,9 @@ class KorailApi internal constructor(private val transport: okhttp3.Call.Factory
         // Server returns 10 trains/page regardless of pgPrCnt; cap how many pages searchTrain
         // will follow via h_next_pg_flg so a dense route can't loop indefinitely.
         private const val MAX_SEARCH_PAGES = 6
+
+        // Wording of temporary server-side failures that a later poll can still get past.
+        private val TRANSIENT_SEARCH_WORDS = listOf("시스템", "일시적", "잠시 후", "지연", "혼잡", "장애", "점검", "처리 중", "오류가 발생")
 
         private val LOGIN_SUCCESS_CODES = setOf("IRZ000001", "S200")
 
@@ -321,7 +325,8 @@ class KorailApi internal constructor(private val transport: okhttp3.Call.Factory
         var searchFrom = time
         var page = 0
         while (page < MAX_SEARCH_PAGES) {
-            val trains = fetchSearchPage(dep, arr, date, searchFrom, adultCount)
+            // A later page that fails (results exhausted) must not discard the trains already found.
+            val trains = fetchSearchPage(dep, arr, date, searchFrom, adultCount, firstPage = page == 0)
             if (trains.isEmpty()) break
             allTrains.addAll(trains)
             page++
@@ -333,6 +338,20 @@ class KorailApi internal constructor(private val transport: okhttp3.Call.Factory
             searchFrom = oneMinuteAfter(trains.last().depTime) ?: break
         }
         return allTrains
+    }
+
+    /**
+     * HTTP 2xx + strResult=FAIL on ScheduleView. Repeating the same query cannot fix a business
+     * rejection (no direct/running train, no results, outside the booking window), so those stop
+     * polling; an expired session, a transient system failure or a reply with no reason at all
+     * stays retryable.
+     */
+    internal fun searchFailure(code: String, text: String): KorailException {
+        val reason = text.trim().ifBlank { "조회 실패" }
+        val message = if (code.isBlank()) reason else "$reason ($code)"
+        val retryable = KorailSession.isExpired(text, code) || (code.isBlank() && text.isBlank()) ||
+            TRANSIENT_SEARCH_WORDS.any { it in text }
+        return KorailException(message, stopPolling = !retryable, code = code.ifBlank { null })
     }
 
     /** "192000" -> "192100"; null once past 23:59 (end of the searchable day). */
@@ -350,7 +369,8 @@ class KorailApi internal constructor(private val transport: okhttp3.Call.Factory
         arr: String,
         date: String,
         time: String,
-        adultCount: Int
+        adultCount: Int,
+        firstPage: Boolean = true
     ): List<Train> {
         val formBuilder = commonForm()
             .add("Sid", generateSid())
@@ -388,7 +408,9 @@ class KorailApi internal constructor(private val transport: okhttp3.Call.Factory
             .build()
         val json = executeJson(req)
         if (json.optString("strResult") == "FAIL") {
-            throw KorailException(json.optString("h_msg_txt", "조회 실패"))
+            val failure = searchFailure(json.optString("h_msg_cd"), json.optString("h_msg_txt"))
+            if (!firstPage && !KorailSession.isExpired(failure)) return emptyList()
+            throw failure
         }
         if (json.optString("strResult") != "SUCC") {
             throw KorailException("조회 응답을 확인할 수 없습니다.", stopPolling = true)
