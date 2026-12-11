@@ -49,8 +49,14 @@ class StationsTest {
     }
 
     @Test fun jumpTabsReachNewStations() {
-        assertTrue('ㅅ' in Stations.AVAILABLE_INITIALS)
-        val first = Stations.firstIndexOf('ㅅ')
-        assertTrue(first in 0..Stations.NAMES.indexOf("수서"))
+        val names = Stations.NAMES
+        for (name in integrated) {
+            val initial = Stations.AVAILABLE_INITIALS.single { Stations.matches(name.take(1), it.toString()) }
+            val first = Stations.firstIndexOf(initial)
+            assertTrue("$initial not found", first >= 0)
+            assertTrue(Stations.matches(names[first].take(1), initial.toString()))
+            if (first > 0) assertFalse(Stations.matches(names[first - 1].take(1), initial.toString()))
+            assertTrue(first <= names.indexOf(name))
+        }
     }
 }
