@@ -40,8 +40,8 @@
 - 코레일 조회·예약 HTTP 403(-2000) 수정은 2.0.4(20004)로 `main` 병합·태그·게시 후 휴대폰에서 [설정] → [업데이트]로 직접 설치해 확인합니다. (2026-12-08 사용자 승인) *(종료, 2026-12-09 — 실기 확인 완료)*
 
 ## 현재 상태
-- 목표: 2.0.4 코레일 선언 토큰 봉투 분리 수정(이슈 #17 대응) 최종 릴리스 및 출처 문서 반영 완료
-- 담당 AI(구독/모델), 브랜치, 커밋: Gemini (Paseo 총괄), `main` (`8d5f218`, PR #22); 앱 태그 `v2.0.4` (`6bc046f`, PR #20)
-- 확인한 것: 선언 토큰 `LOGIN`/`DATA` 봉투 분리 및 회귀 테스트, `assemblePreview testDebugUnitTest testReleaseUnitTest lintPreview assembleRelease`, 실제 서버 익명 조회 1회, `korail-macro-updates` `android-2.0.4` 게시 및 공개 JSON/APK 확인, **사용자 휴대폰에서 2.0.4 업데이트 설치 후 정상 동작 확인 완료 (2026-12-08)**, 이슈 #17 종료
-- 확인하지 못한 것: 없음
-- 다음 할 일: 없음 (운영 모니터링)
+- 목표: 2.0.5 코레일-SRT 통합 역 5개 추가(이슈 #24) 및 운행 불가 구간·조건 불일치 조회 실패 사유 표시·자동 예약 즉시 중지(이슈 #26) 배포 준비 완료
+- 담당 AI(구독/모델), 브랜치, 커밋: Gemini (Paseo 총괄), `main` (`release/2.0.5` 반영 후 태그 `v2.0.5`)
+- 확인한 것: PR #25·#27 구현(Opus 5.5) 및 교차 검증(GPT-6.2-Sol) 완료, 사용자 휴대폰에서 Preview APK 실기기 테스트 정상 확인(2026-12-11), `assemblePreview testDebugUnitTest testReleaseUnitTest lintPreview assembleRelease` 및 `publish-android-update.ps1 -DryRun` 확인
+- 확인하지 못한 것: 2.0.5 정식 공개 게시 및 게시 후 앱 내 업데이트 확인
+- 다음 할 일: 사용자 승인("배포 시작해") 시 `v2.0.5` 공개 게시 및 공개 저장소 열린 이슈(#5, #8, #15, #16) 안내 정리
